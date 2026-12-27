@@ -60,6 +60,19 @@ jobs:
           target/Vela.app/Contents/MacOS/vela & app=$!
           sleep 5; kill -0 $app
           screencapture -x pantalla.png
+          # Arriba a la derecha, junto a su icono.
+          cat > donde.swift <<'FIN'
+          import CoreGraphics
+          import Foundation
+          let ventanas = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+          for v in ventanas where (v[kCGWindowOwnerName as String] as? String)?.lowercased() == "vela" {
+              let c = CGRect(dictionaryRepresentation: v[kCGWindowBounds as String] as! CFDictionary)!
+              print(c)
+              if c.height > 500 { exit(c.minY < 100 && c.midX > CGDisplayBounds(CGMainDisplayID()).midX ? 0 : 1) }
+          }
+          exit(1)
+          FIN
+          swift donde.swift
           # La segunda avisa a la primera y se va.
           target/Vela.app/Contents/MacOS/vela
           kill -0 $app; kill $app

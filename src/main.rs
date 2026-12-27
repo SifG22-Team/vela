@@ -481,23 +481,29 @@ fn sitio(ventana: &Window, junto_a: Option<Rect>) -> Option<PhysicalPosition<i32
         .or_else(|| ventana.primary_monitor())
         .or_else(|| ventana.available_monitors().next())?;
     let (origen, total) = (pantalla.position(), pantalla.size());
-    let (px, py, pw, ph) = (origen.x as f64, origen.y as f64, total.width as f64, total.height as f64);
-    let escala = pantalla.scale_factor();
+    let pantalla_entera = [origen.x as f64, origen.y as f64, total.width as f64, total.height as f64];
+    let icono = junto_a.map(|r| [r.position.x, r.position.y, r.size.width as f64, r.size.height as f64]);
+    let (x, y) = esquina(pantalla_entera, pantalla.scale_factor(), icono, std::env::consts::OS);
+    Some(PhysicalPosition::new(x as i32, y as i32))
+}
+
+/// Dónde va la esquina del panel. La pantalla y el icono, como `[x, y, ancho, alto]`.
+fn esquina([px, py, pw, ph]: [f64; 4], escala: f64, icono: Option<[f64; 4]>, sistema: &str) -> (f64, f64) {
     let (w, h) = (vela::panel::ANCHO as f64 * escala, vela::panel::ALTO as f64 * escala);
     let aire = AIRE * escala;
-
-    let (x, y) = match junto_a {
-        Some(r) => {
-            let abajo = r.position.y + r.size.height as f64 / 2.0 > py + ph / 2.0;
-            let y = if abajo { r.position.y - h - aire } else { r.position.y + r.size.height as f64 + aire };
-            (centro?.0 - w / 2.0, y)
+    let abajo = |[_, y, _, alto]: [f64; 4]| y + alto / 2.0 > py + ph / 2.0;
+    // Recién abierta, el Mac aún no ha puesto el icono en la barra y dice que está abajo del todo.
+    let (x, y) = match icono.filter(|&i| sistema != "macos" || !abajo(i)) {
+        Some(i) => {
+            let [x, y, ancho, alto] = i;
+            (x + ancho / 2.0 - w / 2.0, if abajo(i) { y - h - aire } else { y + alto + aire })
         }
-        None if cfg!(windows) => (px + pw - w - aire, py + ph - h - aire - 48.0 * escala),
+        None if sistema == "windows" => (px + pw - w - aire, py + ph - h - aire - 48.0 * escala),
         None => (px + pw - w - aire, py + aire + 32.0 * escala),
     };
     let x = x.clamp(px + aire, (px + pw - w - aire).max(px + aire));
     let y = y.clamp(py + aire, (py + ph - h - aire).max(py + aire));
-    Some(PhysicalPosition::new(x as i32, y as i32))
+    (x, y)
 }
 
 impl ApplicationHandler<Aviso> for App {
@@ -691,4 +697,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::process::Command::new(programa?).arg(arranque::OCULTA).args(seguir).spawn()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_panel_sale_junto_al_icono_y_dentro_de_la_pantalla() {
+        let pantalla = [0.0, 0.0, 1920.0, 1080.0];
+        // Barra de tareas abajo, y barra de menús arriba.
+        assert_eq!(esquina(pantalla, 1.0, Some([1600.0, 1040.0, 24.0, 40.0]), "windows"), (1432.0, 482.0));
+        assert_eq!(esquina(pantalla, 1.0, Some([1500.0, 0.0, 30.0, 24.0]), "macos"), (1335.0, 34.0));
+        // El Mac, antes de colocar el icono: a la esquina de arriba, no abajo a la izquierda.
+        assert_eq!(esquina(pantalla, 1.0, Some([0.0, 1056.0, 30.0, 24.0]), "macos"), (1550.0, 42.0));
+        assert_eq!(esquina(pantalla, 1.0, None, "linux"), (1550.0, 42.0));
+        assert_eq!(esquina(pantalla, 1.0, None, "windows"), (1550.0, 474.0));
+        // Segunda pantalla, a la izquierda y al doble de tamaño, con el icono pegado al borde.
+        let (x, y) = esquina([-2880.0, 0.0, 2880.0, 1800.0], 2.0, Some([-40.0, 0.0, 40.0, 48.0]), "macos");
+        assert_eq!((x, y), (-740.0, 68.0));
+    }
 }
