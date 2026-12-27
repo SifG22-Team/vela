@@ -276,6 +276,58 @@ pub fn limpiar() {
     }
 }
 
+/// Si se puso con el instalador de Windows, que «Aplicaciones instaladas» diga la versión que hay de verdad.
+#[cfg(windows)]
+pub fn anotar_version() {
+    use std::ptr;
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
+    };
+    // La clave es la de `recursos/vela.iss`.
+    const RUTA: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{51CA9B85-0098-497A-88B7-10E3D8C71273}_is1";
+    let ancho = |texto: &str| -> Vec<u16> { texto.encode_utf16().chain([0]).collect() };
+    let ruta = ancho(RUTA);
+    let leer = |nombre: &str| {
+        let (nombre, mut texto) = (ancho(nombre), [0u16; 1024]);
+        let mut medida = std::mem::size_of_val(&texto) as u32;
+        let codigo = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                ruta.as_ptr(),
+                nombre.as_ptr(),
+                RRF_RT_REG_SZ,
+                ptr::null_mut(),
+                texto.as_mut_ptr().cast(),
+                &mut medida,
+            )
+        };
+        let letras = texto.iter().position(|&l| l == 0)?;
+        (codigo == 0).then(|| String::from_utf16_lossy(&texto[..letras]))
+    };
+    let (Some(carpeta), Some(apuntada), Ok(programa)) =
+        (leer("InstallLocation"), leer("DisplayVersion"), env::current_exe())
+    else {
+        return;
+    };
+    // Solo la instalada: una copia suelta no cambia lo que dice de otra.
+    let es_esta = programa.to_string_lossy().to_lowercase().starts_with(&carpeta.to_lowercase());
+    if carpeta.is_empty() || !es_esta || apuntada == VERSION {
+        return;
+    }
+    let (nombre, valor) = (ancho("DisplayVersion"), ancho(VERSION));
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            ruta.as_ptr(),
+            nombre.as_ptr(),
+            REG_SZ,
+            valor.as_ptr().cast(),
+            (valor.len() * 2) as u32,
+        );
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

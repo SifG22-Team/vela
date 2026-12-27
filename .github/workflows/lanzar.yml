@@ -74,9 +74,64 @@ jobs:
           path: listo/*
           if-no-files-found: error
 
+  instalador:
+    needs: crear
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: listo
+          pattern: vela-windows-*
+          merge-multiple: true
+      - name: Crear el instalador
+        env:
+          MSYS_NO_PATHCONV: '1'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DListo=$(cygpath -w "$PWD/listo")" 'recursos\vela.iss'
+      - name: Instalar, abrir y desinstalar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $silencio = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $carpeta = "$env:LOCALAPPDATA\Programs\Vela"
+          Start-Process listo\Vela-Setup.exe -ArgumentList $silencio -Wait
+          if ((Get-FileHash "$carpeta\Vela.exe").Hash -ne (Get-FileHash listo\vela-windows-x64.exe).Hash) { throw 'no es la de este ordenador' }
+          $vela = Start-Process "$carpeta\Vela.exe" -ArgumentList '--oculta' -PassThru
+          Start-Sleep 4
+          if ($vela.HasExited) { throw 'no se queda abierta' }
+          Start-Process "$carpeta\unins000.exe" -ArgumentList $silencio -Wait
+          Start-Sleep 3
+          if (!$vela.HasExited -or (Test-Path $carpeta)) { throw 'no se ha ido del todo' }
+      - name: Foto del instalador
+        shell: pwsh
+        run: |
+          $setup = Start-Process listo\Vela-Setup.exe -ArgumentList '/LANG=es' -PassThru
+          Start-Sleep 5
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $medida = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $foto = New-Object System.Drawing.Bitmap $medida.Width, $medida.Height
+          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen(0, 0, 0, 0, $foto.Size)
+          $foto.Save("$PWD\instalador.png")
+          Stop-Process -Id $setup.Id -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pantalla-instalador
+          path: instalador.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vela-instalador
+          path: listo/Vela-Setup.exe
+          if-no-files-found: error
+
   borrador:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: crear
+    needs: [crear, instalador]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -85,6 +140,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: listo
+          pattern: vela-*
           merge-multiple: true
       - name: Crear el borrador
         env:

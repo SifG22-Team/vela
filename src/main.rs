@@ -652,6 +652,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Se apunta ahora: al cambiar de versión, el sistema puede dar el nombre de la vieja.
     let programa = std::env::current_exe();
     nueva::limpiar();
+    #[cfg(windows)]
+    nueva::anotar_version();
     let guardado = ajustes::leer();
     let mut motor = Motor::nuevo(guardado.ajustes);
     match argumentos.iter().find_map(|a| a.strip_prefix(SEGUIR)) {

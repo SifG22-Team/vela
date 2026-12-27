@@ -15,6 +15,7 @@ El código, el icono y las imágenes de Vela son de SifG22 y se pueden usar con 
 | [zbus](https://github.com/z-galaxy/zbus) (hablar con el escritorio en Linux) | Zeeshan Ali Khan y otros | MIT |
 | [core-foundation](https://github.com/servo/core-foundation-rs) (hablar con macOS) | The Servo Project Developers | MIT o Apache 2.0 |
 | [windows-sys](https://github.com/microsoft/windows-rs) (hablar con Windows) | Microsoft | MIT o Apache 2.0 |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) (solo el instalador de Windows) | Jordan Russell y Martijn Laan | Licencia de Inno Setup, de uso libre |
 
 Estas bibliotecas traen otras más pequeñas, todas con licencias abiertas de uso libre. La lista completa y exacta sale con
 `cargo tree -e normal --prefix none --format "{p} {l}"`.
