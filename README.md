@@ -76,7 +76,29 @@ Se para con `Ctrl` `C`, también en el Mac.
 
 ## Instalar
 
-Todavía no hay descargas preparadas. Compilarla tarda un par de minutos y solo pide [Rust](https://rustup.rs) 1.92 o posterior:
+| | Descarga |
+|---|---|
+| **Windows** | [Instalador](https://github.com/SifG22-Team/vela/releases/latest/download/Vela-Setup.exe) · sin instalar: [Intel o AMD](https://github.com/SifG22-Team/vela/releases/latest/download/vela-windows-x64.exe), [ARM](https://github.com/SifG22-Team/vela/releases/latest/download/vela-windows-arm64.exe) |
+| **Mac** | [Vela.dmg](https://github.com/SifG22-Team/vela/releases/latest/download/Vela.dmg), para Apple silicon e Intel |
+| **Linux** | Ubuntu, Mint y Debian: [Intel o AMD](https://github.com/SifG22-Team/vela/releases/latest/download/vela-linux-x64.deb), [ARM](https://github.com/SifG22-Team/vela/releases/latest/download/vela-linux-arm64.deb) · los demás, sin instalar: [Intel o AMD](https://github.com/SifG22-Team/vela/releases/latest/download/vela-linux-x64), [ARM](https://github.com/SifG22-Team/vela/releases/latest/download/vela-linux-arm64) |
+
+- **Windows:** el instalador vale para todos y no pide administrador. La primera vez Windows avisa de que no conoce al autor, porque no
+  está firmado: pulsa «Más información» y «Ejecutar de todas formas».
+- **Mac:** abre el disco, arrastra Vela a Aplicaciones y ábrela desde allí. No está firmada con una cuenta de Apple, así que la primera vez hay que
+  permitirla en Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente».
+- **Linux:** abre el `.deb` con doble clic o instálalo con `sudo apt install ./vela-linux-x64.deb`. Vale para Ubuntu 22.04, Debian 12 o
+  más nuevos. En los demás, dale permiso al archivo suelto con `chmod +x vela-linux-x64` y ábrelo.
+
+A partir de ahí se actualiza sola. Con el `.deb` te avisa en el panel, porque el sistema tiene que pedirte la contraseña.
+
+La versión para la terminal, `vela-cli`, viene con el `.deb` y dentro de la app del Mac. Para lo demás está en
+[la página de descargas](../../releases/latest).
+
+Para que arranque con el ordenador, actívalo en los ajustes de la propia app.
+
+### Compilarla
+
+Tarda un par de minutos y solo pide [Rust](https://rustup.rs) 1.92 o posterior:
 
 ```console
 $ git clone https://github.com/SifG22-Team/vela
@@ -87,8 +109,6 @@ $ cargo build --release
 - **Windows:** abre `target\release\vela.exe`. Puedes guardarla donde quieras.
 - **macOS:** `sh herramientas/empaquetar-mac.sh` crea `target/Vela.app`; llévala a Aplicaciones.
 - **Linux:** `sh herramientas/instalar-linux.sh` la instala en `~/.local` y la añade al menú.
-
-Para que arranque con el ordenador, actívalo en los ajustes de la propia app.
 
 ## Lo que conviene saber
 
