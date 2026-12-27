@@ -10,14 +10,19 @@ web=$raiz/web
 mkdir -p "$raiz"/{vieja,nueva,app} "$web/latest/download" "$web/download/v99.0.0"
 apaga() { pkill -f "$raiz/app" || true; sudo pkill -x vela || true; kill "$servidor" 2>/dev/null || true; }
 
+# Sin optimizar y con los datos para depurar pasa del tope que Vela pone a las descargas.
+aligera() { if [ "$sistema" = Linux ]; then strip "$1/vela" "$1/vela-cli"; fi; }
+
 cargo build --locked
 cp target/debug/vela target/debug/vela-cli "$raiz/vieja/"
+aligera "$raiz/vieja"
 [ "$sistema" = Darwin ] && sh herramientas/empaquetar-mac.sh "$raiz/vieja" "$raiz/app/Vela.app"
 [ "$sistema" = Linux ] && sh herramientas/empaquetar-deb.sh "$raiz/vieja" "$raiz/vieja.deb"
 cp Cargo.toml Cargo.lock "$raiz/"
 perl -0pi -e 's/^version = "[^"]+"/version = "99.0.0"/m' Cargo.toml
 cargo build
 cp target/debug/vela target/debug/vela-cli "$raiz/nueva/"
+aligera "$raiz/nueva"
 if [ "$sistema" = Darwin ]; then
   sh herramientas/empaquetar-mac.sh "$raiz/nueva" "$raiz/nueva/Vela.app"
   ditto -ck --keepParent "$raiz/nueva/Vela.app" "$web/download/v99.0.0/vela-macos.zip"
