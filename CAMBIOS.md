@@ -10,5 +10,5 @@ La primera versión.
 - Se pone en pausa con poca batería.
 - Atajo para todo el sistema: `Ctrl` `Alt` `Z`, o `⌥` `⌘` `Z` en el Mac.
 - Se actualiza sola.
-- Instalador para Windows, sin permisos de administrador.
+- Instalador para Windows sin permisos de administrador, disco para Mac y paquete para Debian y Ubuntu.
 - Para la terminal, `vela-cli`.

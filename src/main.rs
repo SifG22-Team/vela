@@ -42,6 +42,8 @@ enum Aviso {
     Abrir,
     /// Ha terminado de buscar versiones nuevas.
     Buscado(Option<Lista>),
+    /// La nueva ya está en su sitio o, si no se ha podido, sigue pendiente.
+    Puesta(Result<(), Lista>),
 }
 
 struct Ventana {
@@ -119,8 +121,8 @@ impl App {
         }
         self.buscar_nueva();
         // Sola, únicamente cuando no se nota: apagada y con el panel cerrado.
-        if self.nueva.is_some() && !self.motor.encendido() && self.ventana.is_none() {
-            self.poner_nueva(bucle);
+        if self.nueva.is_some() && !self.motor.encendido() && self.ventana.is_none() && !nueva::con_paquete() {
+            self.poner_nueva();
         }
 
         // Apagada, cerrada y sin programas que vigilar no hay nada que hacer: a dormir del todo.
@@ -150,13 +152,15 @@ impl App {
         });
     }
 
-    fn poner_nueva(&mut self, bucle: &ActiveEventLoop) {
+    /// En otro hilo, porque puede quedarse esperando a que se escriba la contraseña.
+    fn poner_nueva(&mut self) {
         let Some(lista) = self.nueva.take() else { return };
         self.panel.nueva = None;
-        if nueva::poner(&lista).is_ok() {
-            self.renacer = true;
-            bucle.exit();
-        }
+        self.busqueda = None;
+        let avisos = self.avisos.clone();
+        std::thread::spawn(move || {
+            let _ = avisos.send_event(Aviso::Puesta(nueva::poner(&lista).map_err(|_| lista)));
+        });
     }
 
     fn guardar(&self) {
@@ -316,7 +320,18 @@ impl App {
                     self.panel.nueva = None;
                 }
             }
-            Some(Efecto::PonerNueva) => self.poner_nueva(bucle),
+            Some(Efecto::PonerNueva) => {
+                self.poner_nueva();
+                if nueva::con_paquete() {
+                    // Que el panel no tape la ventana de la contraseña.
+                    if let Some(v) = &self.ventana {
+                        v.ventana.set_window_level(WindowLevel::Normal);
+                    }
+                    if self.bandeja.is_some() {
+                        self.cerrar(bucle);
+                    }
+                }
+            }
             Some(Efecto::Arranque(si)) => {
                 let _ = arranque::poner(si);
                 // Se enseña lo que ha quedado de verdad.
@@ -551,6 +566,19 @@ impl ApplicationHandler<Aviso> for App {
                 // Mientras se descargaba, puede haber dicho que no quiere.
                 self.nueva = lista.filter(|_| self.panel.actualizar);
                 self.panel.nueva = self.nueva.as_ref().map(|l| l.version.clone());
+                self.poner_al_dia(bucle);
+            }
+            Aviso::Puesta(Ok(())) => {
+                self.renacer = true;
+                bucle.exit();
+            }
+            Aviso::Puesta(Err(lista)) => {
+                self.busqueda = Some(Instant::now() + ENTRE_BUSQUEDAS);
+                // Si ha cancelado la contraseña, que pueda volver a pulsarlo.
+                if nueva::con_paquete() && self.panel.actualizar {
+                    self.panel.nueva = Some(lista.version.clone());
+                    self.nueva = Some(lista);
+                }
                 self.poner_al_dia(bucle);
             }
             Aviso::Menu(menu) => {

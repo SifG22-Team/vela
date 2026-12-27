@@ -48,6 +48,16 @@ jobs:
           cargo build --release --locked
           cp target/release/vela${{ matrix.ext }} listo/vela-${{ matrix.nombre }}${{ matrix.ext }}
           cp target/release/vela-cli${{ matrix.ext }} listo/vela-cli-${{ matrix.nombre }}${{ matrix.ext }}
+      - name: Paquete para Debian y Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sh herramientas/empaquetar-deb.sh target/release listo/vela-${{ matrix.nombre }}.deb
+          sudo apt-get update -q
+          sudo apt-get install -yq ./listo/vela-${{ matrix.nombre }}.deb
+          test "$(/usr/bin/vela --version)" = "$(target/release/vela --version)"
+          desktop-file-validate /usr/share/applications/vela.desktop || test $? -eq 127
+          sudo apt-get remove -yq sifg-vela
+          test ! -e /usr/bin/vela
       - name: Compilar para los dos tipos de Mac
         if: runner.os == 'macOS'
         env:
@@ -60,7 +70,20 @@ jobs:
             lipo -create -output target/release/$programa target/{aarch64,x86_64}-apple-darwin/release/$programa
           done
           sh herramientas/empaquetar-mac.sh
+          # El zip es para las actualizaciones. El disco, para instalarla: se arrastra a Aplicaciones.
           ditto -ck --keepParent target/Vela.app listo/vela-macos.zip
+          mkdir disco
+          ditto target/Vela.app disco/Vela.app
+          ln -s /Applications disco/Applications
+          for intento in 1 2 3; do
+            hdiutil create -volname Vela -srcfolder disco -fs HFS+ -format UDZO -ov listo/Vela.dmg && break
+            sleep 5
+          done
+          hdiutil attach listo/Vela.dmg -nobrowse -mountpoint montado
+          ditto montado/Vela.app instalada/Vela.app
+          hdiutil detach montado
+          codesign --verify --deep instalada/Vela.app
+          test "$(instalada/Vela.app/Contents/MacOS/vela --version)" = "$(target/release/vela --version)"
 
       # La que se va a publicar arranca y es la versión que toca.
       - name: Comprobar la versión
@@ -148,7 +171,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           # Lo que leen las que ya están instaladas para saber si hay otra.
-          (cd listo; { echo "version = ${TAG#v}"; sha256sum * | sed 's/^\([0-9a-f]*\)  \(.*\)$/\2 = \1/'; } > version.txt)
+          (cd listo; echo "version = ${TAG#v}"; sha256sum * | sed 's/^\([0-9a-f]*\)  \(.*\)$/\2 = \1/') > version.txt
+          mv version.txt listo/
           cat listo/version.txt
           awk -v v="## ${TAG#v}" '$0==v{si=1;next} /^## /{si=0} si' CAMBIOS.md > notas.md
           test -s notas.md

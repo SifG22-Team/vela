@@ -19,6 +19,7 @@ PrivilegesRequired=lowest
 MinVersion=10.0
 ArchitecturesAllowed=x64compatible or arm64
 ArchitecturesInstallIn64BitMode=x64compatible or arm64
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 CloseApplications=no

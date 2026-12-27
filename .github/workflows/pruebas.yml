@@ -101,9 +101,24 @@ jobs:
           dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash abrir.sh
           sh herramientas/instalar-linux.sh
 
+      - name: Ensayar una actualización
+        if: runner.os != 'Windows'
+        timeout-minutes: 10
+        env:
+          FOTO: ${{ github.workspace }}/actualizar.png
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -yq xdotool
+            dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash herramientas/ensayar-actualizacion.sh
+          else
+            bash herramientas/ensayar-actualizacion.sh
+          fi
+
       - uses: actions/upload-artifact@v7
         if: always() && runner.os != 'Windows'
         with:
           name: pantalla-${{ matrix.nombre }}
-          path: pantalla.png
+          path: |
+            pantalla.png
+            actualizar.png
           if-no-files-found: warn

@@ -21,9 +21,16 @@ pub struct Lista {
     archivo: PathBuf,
 }
 
+/// En Linux, si se puso con el paquete `.deb`. Entonces la cambia el sistema, que pide la contraseña.
+pub fn con_paquete() -> bool {
+    cfg!(target_os = "linux") && sitio().is_some_and(|s| s == Path::new("/usr/bin/vela"))
+}
+
 /// Cómo se llama en cada lanzamiento la de este ordenador.
 fn paquete() -> Option<&'static str> {
     match (env::consts::OS, env::consts::ARCH) {
+        ("linux", "x86_64") if con_paquete() => Some("vela-linux-x64.deb"),
+        ("linux", "aarch64") if con_paquete() => Some("vela-linux-arm64.deb"),
         ("windows", "x86_64") => Some("vela-windows-x64.exe"),
         ("windows", "aarch64") => Some("vela-windows-arm64.exe"),
         ("linux", "x86_64") => Some("vela-linux-x64"),
@@ -45,6 +52,10 @@ fn sitio() -> Option<PathBuf> {
 
 /// Si esta copia se puede cambiar a sí misma: no la acaba de compilar alguien y la carpeta deja escribir.
 pub fn se_puede() -> bool {
+    if con_paquete() {
+        let rutas = env::var_os("PATH").unwrap_or_default();
+        return paquete().is_some() && env::split_paths(&rutas).any(|r| r.join("pkexec").is_file());
+    }
     let Some(sitio) = sitio() else { return false };
     let recien_compilada = sitio.components().any(|c| c.as_os_str() == "target");
     let Some(carpeta) = sitio.parent() else { return false };
@@ -168,6 +179,13 @@ fn buscar_en(paquete: &str, carpeta: &Path) -> Result<Option<Lista>, String> {
 /// Lo que hay que poner y el ejecutable que lleva dentro.
 #[cfg(not(target_os = "macos"))]
 fn preparar(bajado: &Path) -> io::Result<(PathBuf, PathBuf)> {
+    if con_paquete() {
+        let carpeta = bajado.with_extension("");
+        if !callado("dpkg-deb").arg("-x").arg(bajado).arg(&carpeta).status()?.success() {
+            return Err(io::Error::other("no se ha podido abrir el paquete"));
+        }
+        return Ok((bajado.to_path_buf(), carpeta.join("usr/bin/vela")));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -215,8 +233,15 @@ pub fn presentacion(version: &str) -> String {
 
 /// La pone en el sitio de esta. Si algo falla, se queda la que había.
 pub fn poner(lista: &Lista) -> io::Result<()> {
-    let sitio = sitio().ok_or_else(|| io::Error::other("no sé dónde está el programa"))?;
-    cambiar(&lista.archivo, &sitio)?;
+    if con_paquete() {
+        // Aquí sale la ventana del sistema que pide la contraseña.
+        if !callado("pkexec").args(["/usr/bin/dpkg", "-i"]).arg(&lista.archivo).status()?.success() {
+            return Err(io::Error::other("no se ha instalado"));
+        }
+    } else {
+        let sitio = sitio().ok_or_else(|| io::Error::other("no sé dónde está el programa"))?;
+        cambiar(&lista.archivo, &sitio)?;
+    }
     if let Some(carpeta) = crate::ajustes::carpeta() {
         let _ = fs::remove_dir_all(carpeta.join("nueva"));
     }

@@ -1,12 +1,13 @@
 #!/bin/sh
-# Crea target/Vela.app a partir de lo compilado con «cargo build --release».
+# Crea la app a partir de lo compilado con «cargo build --release». Se puede decir de dónde y a dónde.
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-app=target/Vela.app
+programas=${1:-target/release}
+app=${2:-target/Vela.app}
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/vela target/release/vela-cli "$app/Contents/MacOS/"
+cp "$programas/vela" "$programas/vela-cli" "$app/Contents/MacOS/"
 cp recursos/marca/vela.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<FIN
 <?xml version="1.0" encoding="UTF-8"?>
