@@ -1,0 +1,3 @@
+# En Windows, sin depender de las bibliotecas de Visual C++: hay ordenadores que no las tienen.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

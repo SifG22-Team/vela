@@ -27,7 +27,7 @@ const AVISO: u32 = 0xffb454;
 
 const CUARTO: u64 = 15 * MINUTO;
 const RAYAS: u64 = 32;
-const FILAS: usize = 5;
+const FILAS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pagina {
@@ -51,6 +51,10 @@ pub enum Accion {
     PonerHora,
     Bateria(i8),
     Arranque,
+    /// El interruptor de buscar versiones nuevas.
+    Actualizarse,
+    /// Poner ya la que está lista.
+    PonerNueva,
     Programa(String),
     Hoja,
     Salir,
@@ -61,6 +65,8 @@ pub enum Accion {
 pub enum Efecto {
     Guardar,
     Arranque(bool),
+    Actualizarse,
+    PonerNueva,
     MirarProgramas,
     Salir,
 }
@@ -92,6 +98,13 @@ pub struct Panel {
     /// Si el atajo de todo el sistema ha quedado puesto.
     pub atajo: bool,
     pub mac: bool,
+    /// Con una línea alrededor, donde el sistema no la pone.
+    pub borde: bool,
+    pub actualizar: bool,
+    /// Si esta copia puede cambiarse a sí misma.
+    pub actualizable: bool,
+    /// La versión que está lista para ponerse.
+    pub nueva: Option<String>,
     programas: Vec<String>,
     marcado: Option<Accion>,
     hora: u64,
@@ -124,6 +137,10 @@ impl Panel {
             arranque: false,
             atajo: true,
             mac: cfg!(target_os = "macos"),
+            borde: cfg!(target_os = "linux"),
+            actualizar: true,
+            actualizable: true,
+            nueva: None,
             programas: Vec::new(),
             marcado: None,
             hora: 0,
@@ -220,6 +237,11 @@ impl Panel {
                 Some(Efecto::Guardar)
             }
             Accion::Arranque => Some(Efecto::Arranque(!self.arranque)),
+            Accion::Actualizarse => {
+                self.actualizar = !self.actualizar;
+                Some(Efecto::Actualizarse)
+            }
+            Accion::PonerNueva => Some(Efecto::PonerNueva),
             Accion::Programa(nombre) => {
                 let elegidos = &mut motor.ajustes.programas;
                 match elegidos.iter().position(|p| p == nombre) {
@@ -244,6 +266,9 @@ impl Panel {
             Pagina::Hora => self.pagina_hora(l, fuera),
             Pagina::Ajustes => self.pagina_ajustes(l, motor),
         };
+        if self.borde {
+            l.borde(caja(0.0, 0.0, ANCHO, ALTO), 0.0, 1.0, RAYA);
+        }
         if let Some(zona) = zonas.iter().find(|z| Some(&z.accion) == self.foco.as_ref()) {
             let c = zona.caja;
             l.borde(caja(c.x - 3.0, c.y - 3.0, c.w + 6.0, c.h + 6.0), 10.0, 2.0, BLANCO);
@@ -402,6 +427,10 @@ impl Panel {
         };
         if let Some(aviso) = aviso {
             l.texto(MARGEN, 454.0, 12.0, Peso::Normal, 0.0, Lado::Izquierda, AVISO, &aviso);
+        } else if let Some(version) = &self.nueva {
+            let texto = format!("poner la versión {version}");
+            let c = caja(MARGEN, 436.0, DENTRO, 36.0);
+            self.enlace(l, &mut zonas, c, Lado::Izquierda, AZUL, &texto, Accion::PonerNueva);
         }
 
         self.enlace(l, &mut zonas, caja(MARGEN, 480.0, 72.0, 44.0), Lado::Izquierda, AZUL, "+15 min", Accion::Alargar);
@@ -460,6 +489,8 @@ impl Panel {
     fn pagina_ajustes(&self, l: &mut Lienzo, motor: &Motor) -> Vec<Zona> {
         let mut zonas = Vec::new();
         self.cabecera(l, &mut zonas, "ajustes");
+        let version = crate::nueva::VERSION;
+        l.texto(MARGEN + 72.0, 38.0, 12.0, Peso::Normal, 0.0, Lado::Izquierda, APAGADO, version);
         let nombre = |l: &mut Lienzo, y: f32, texto: &str| {
             l.texto(MARGEN, y, 13.0, Peso::Normal, 0.0, Lado::Izquierda, CLARO, texto);
         };
@@ -478,17 +509,24 @@ impl Panel {
         let (texto, color) = if self.atajo { (nombre_del_atajo(self.mac), GRIS) } else { ("no disponible", AVISO) };
         l.texto(ANCHO - MARGEN, 178.0, 13.0, Peso::Normal, 0.0, Lado::Derecha, color, texto);
 
-        l.relleno(caja(MARGEN, 204.0, DENTRO, 1.0), 0.0, RAYA);
-        l.texto(MARGEN, 226.0, 12.0, Peso::Normal, 0.0, Lado::Izquierda, GRIS, "se enciende solo si está abierto:");
+        nombre(l, 222.0, "actualizarse sola");
+        if self.actualizable {
+            self.interruptor(l, &mut zonas, 208.0, self.actualizar, Accion::Actualizarse);
+        } else {
+            l.texto(ANCHO - MARGEN, 222.0, 13.0, Peso::Normal, 0.0, Lado::Derecha, GRIS, "no en esta copia");
+        }
+
+        l.relleno(caja(MARGEN, 248.0, DENTRO, 1.0), 0.0, RAYA);
+        l.texto(MARGEN, 269.0, 12.0, Peso::Normal, 0.0, Lado::Izquierda, GRIS, "se enciende solo si está abierto:");
 
         let lista = &self.programas;
         let hojas = lista.len().div_ceil(FILAS).max(1);
         let hoja = self.hoja % hojas;
         if lista.is_empty() {
-            l.texto(MARGEN, 262.0, 13.0, Peso::Normal, 0.0, Lado::Izquierda, APAGADO, "no hay programas abiertos");
+            l.texto(MARGEN, 305.0, 13.0, Peso::Normal, 0.0, Lado::Izquierda, APAGADO, "no hay programas abiertos");
         }
         for (i, programa) in lista.iter().skip(hoja * FILAS).take(FILAS).enumerate() {
-            let c = caja(MARGEN, 242.0 + 44.0 * i as f32, DENTRO, 40.0);
+            let c = caja(MARGEN, 285.0 + 44.0 * i as f32, DENTRO, 40.0);
             let accion = Accion::Programa(programa.clone());
             let elegido = motor.ajustes.programas.contains(programa);
             l.relleno(c, 8.0, self.fondo_de_boton(&accion));
@@ -547,56 +585,17 @@ pub enum Icono {
     Pausa,
 }
 
-/// El icono de la bandeja: la llama de la app. Encendida va llena, apagada es solo el contorno y en pausa
-/// queda media, para que se distinga por la forma y no solo por el color. En RGBA, de `lado` × `lado`.
-/// En el Mac va en negro, y el sistema lo tiñe según la barra de menús.
-pub fn icono(que: Icono, lado: u32, mac: bool, letras: &Letras) -> Vec<u8> {
-    const ARRIBA: (f32, f32) = (556.0, 112.0);
-    const CURVA_IZQUIERDA: [[f32; 6]; 3] = [
-        [540.0, 262.0, 452.0, 340.0, 380.0, 434.0],
-        [322.0, 510.0, 288.0, 580.0, 288.0, 660.0],
-        [288.0, 792.0, 388.0, 884.0, 512.0, 884.0],
-    ];
-    const CURVA_DERECHA: [[f32; 6]; 3] = [
-        [566.0, 252.0, 616.0, 330.0, 668.0, 418.0],
-        [714.0, 496.0, 738.0, 574.0, 738.0, 660.0],
-        [738.0, 792.0, 638.0, 884.0, 512.0, 884.0],
-    ];
-    const FILO: [f32; 6] = [436.0, 700.0, 470.0, 420.0, 556.0, 112.0];
-
-    // La llama ocupa 772 de alto en su dibujo; aquí, casi todo el icono.
-    let Some(mut l) = Lienzo::nuevo(lado, lado, lado as f32 / 860.0, letras) else { return Vec::new() };
-    let en_su_sitio = |tramo: [f32; 6]| {
-        let mut tramo = tramo;
-        for (i, v) in tramo.iter_mut().enumerate() {
-            *v -= if i % 2 == 0 { 83.0 } else { 68.0 };
-        }
-        tramo
+/// El icono de la bandeja: un interruptor. Encendida va lleno y con el botón a la derecha, apagada es solo el
+/// contorno con el botón a la izquierda y en pausa lleva las dos barras, para que se distinga por la forma y no
+/// solo por el color. En RGBA, de `lado` × `lado`. En el Mac va en negro, y el sistema lo tiñe según la barra.
+pub fn icono(que: Icono, lado: u32, mac: bool) -> Vec<u8> {
+    let color = match que {
+        _ if mac => NEGRO,
+        Icono::Encendido => AZUL,
+        Icono::Apagado => GRIS,
+        Icono::Pausa => AVISO,
     };
-    let arriba = (ARRIBA.0 - 83.0, ARRIBA.1 - 68.0);
-    let cara = |curva: [[f32; 6]; 3]| [curva[0], curva[1], curva[2], FILO].map(en_su_sitio);
-    let (izquierda, derecha) = (cara(CURVA_IZQUIERDA), cara(CURVA_DERECHA));
-    let (oscuro, claro) = match (que, mac) {
-        (_, true) => (NEGRO, NEGRO),
-        (Icono::Encendido, _) => (0x1f66e0, 0x5aa9ff),
-        (Icono::Apagado, _) => (GRIS, GRIS),
-        (Icono::Pausa, _) => (AVISO, AVISO),
-    };
-    if que == Icono::Encendido {
-        l.forma(arriba, &izquierda, None, oscuro);
-    } else {
-        for lado in [CURVA_IZQUIERDA, CURVA_DERECHA] {
-            l.forma(arriba, &lado.map(en_su_sitio), Some(62.0), oscuro);
-        }
-    }
-    if que != Icono::Apagado {
-        l.forma(arriba, &derecha, None, claro);
-    }
-    let puntos = l.imagen.pixels().iter().flat_map(|p| {
-        let c = p.demultiply();
-        [c.red(), c.green(), c.blue(), c.alpha()]
-    });
-    puntos.collect()
+    lienzo::interruptor(que, lado, color, (!mac).then_some(BLANCO)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -659,6 +658,11 @@ mod pruebas {
             f.error = Some("el sistema no me deja: acceso denegado por el administrador".into());
             revisar(&p, &motor, &f, "con error");
             f.error = None;
+            f.energia.enchufado = true;
+            p.nueva = Some("10.20.30".into());
+            let zonas = revisar(&p, &motor, &f, "con versión nueva");
+            assert!(zonas.iter().any(|z| z.accion == Accion::PonerNueva));
+            f.energia.enchufado = false;
             let e = Entorno { energia: Energia { bateria: Some(9), enchufado: false }, ..Entorno::default() };
             motor.paso(&e);
             f.energia = Energia { bateria: Some(100), enchufado: false };
@@ -674,6 +678,7 @@ mod pruebas {
             p.pagina = Pagina::Ajustes;
             for atajo in [true, false] {
                 p.atajo = atajo;
+                p.actualizable = atajo;
                 revisar(&p, &motor, &f, "ajustes");
             }
             p.programas.clear();
@@ -767,9 +772,8 @@ mod pruebas {
 
     #[test]
     fn los_iconos_tienen_el_tamano_justo() {
-        let letras = Letras::cargar();
         for que in [Icono::Apagado, Icono::Encendido, Icono::Pausa] {
-            assert_eq!(icono(que, 32, false, &letras).len(), 32 * 32 * 4);
+            assert_eq!(icono(que, 32, false).len(), 32 * 32 * 4);
         }
     }
 }

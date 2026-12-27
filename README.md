@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/vela.png" width="120" alt="Icono de Vela: una llama de cristal azul">
+<img src="docs/img/vela.png" width="120" alt="Icono de Vela: un interruptor azul encendido">
 
 # Vela
 
@@ -14,7 +14,7 @@
 
 </div>
 
-Una descarga larga, una compilación, una presentación, música puesta. Pulsas la llama que hay junto al reloj, eliges cuánto tiempo y
+Una descarga larga, una compilación, una presentación, música puesta. Pulsas el icono que hay junto al reloj, eliges cuánto tiempo y
 el ordenador no se duerme. Cuando se acaba, todo vuelve a ser como antes.
 
 ## Dos formas de estar despierto
@@ -35,7 +35,8 @@ El modo OLED deja descansar la pantalla mientras el ordenador sigue trabajando, 
 - **Un atajo desde cualquier sitio** para encender y apagar.
 - **También en la terminal**, con `vela-cli 2h`.
 - **Ligera.** Un solo archivo de poco más de 1 MB en Windows. Con el panel cerrado no gasta procesador.
-- **Tuya.** Sin cuenta, sin conexión a internet y sin telemetría.
+- **Se actualiza sola.** Baja la versión nueva, comprueba que está bien y se cambia cuando no la estás usando. Se puede quitar.
+- **Tuya.** Sin cuenta y sin telemetría. Lo único que hace en internet es mirar en GitHub si hay una versión nueva.
 
 <div align="center">
 <img src="docs/img/pantallas.png" width="820" alt="Las tres pantallas de Vela: inicio, elegir una hora y ajustes">
@@ -43,13 +44,13 @@ El modo OLED deja descansar la pantalla mientras el ordenador sigue trabajando, 
 
 ## Usar
 
-Pulsa la llama para abrir el panel. Con el botón derecho sale un menú corto.
+Pulsa el icono para abrir el panel. Con el botón derecho sale un menú corto.
 
-| La llama | Quiere decir |
+| El icono | Quiere decir |
 |---|---|
-| llena | despierto |
-| solo el contorno | apagado: el ordenador se dormirá cuando le toque |
-| a medias | en pausa por la batería |
+| azul, a la derecha | despierto |
+| solo el contorno, a la izquierda | apagado: el ordenador se dormirá cuando le toque |
+| con dos barras | en pausa por la batería |
 
 | | Windows y Linux | Mac |
 |---|---|---|
@@ -123,6 +124,7 @@ poco: medido en Windows, unos 20 MB de memoria, de los que entre 3 y 6 son suyos
 | `src/motor.rs` | la lógica: tiempos, programas y batería, sin tocar el sistema |
 | `src/sistema/` | lo propio de Windows, macOS y Linux |
 | `src/panel/` | el panel: qué se ve y qué pasa al pulsar |
+| `src/nueva.rs` | las actualizaciones |
 | `src/main.rs` | la ventana, el icono y el atajo |
 
 ```console

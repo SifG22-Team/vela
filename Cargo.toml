@@ -11,6 +11,7 @@ default-run = "vela"
 
 [dependencies]
 global-hotkey = "0.11"
+sha2 = "0.11"
 softbuffer = "0.4"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 tray-icon = { version = "0.29", default-features = false, features = ["ksni"] }

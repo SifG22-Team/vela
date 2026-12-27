@@ -123,6 +123,46 @@ fn redondo(c: Caja, r: f32) -> Option<Path> {
     p.finish()
 }
 
+/// El interruptor de la bandeja, sobre 100 × 100 y sin fondo. Sin color para el botón, queda un hueco.
+pub fn interruptor(que: super::Icono, lado: u32, color: u32, boton: Option<u32>) -> Option<Vec<u8>> {
+    const PASTILLA: Caja = caja(2.0, 21.0, 96.0, 58.0);
+    const GRUESO: f32 = 9.0;
+    let circulo = |x: f32, r: f32| caja(x - r, 50.0 - r, 2.0 * r, 2.0 * r);
+
+    let mut imagen = Pixmap::new(lado, lado)?;
+    let escala = Transform::from_scale(lado as f32 / 100.0, lado as f32 / 100.0);
+    let mut pintar = |piezas: &[Caja], color: u32| {
+        let mut camino = PathBuilder::new();
+        for &pieza in piezas {
+            camino.push_path(&redondo(pieza, pieza.h.min(pieza.w) / 2.0)?);
+        }
+        imagen.fill_path(&camino.finish()?, &pintura(color), FillRule::EvenOdd, escala, None);
+        Some(())
+    };
+    match que {
+        super::Icono::Encendido => {
+            let circulo = circulo(69.0, 20.0);
+            pintar(&[PASTILLA, circulo], color)?;
+            if let Some(boton) = boton {
+                pintar(&[circulo], boton)?;
+            }
+        }
+        super::Icono::Apagado => {
+            let Caja { x, y, w, h } = PASTILLA;
+            pintar(&[PASTILLA, caja(x + GRUESO, y + GRUESO, w - 2.0 * GRUESO, h - 2.0 * GRUESO)], color)?;
+            pintar(&[circulo(31.0, 13.0)], color)?;
+        }
+        super::Icono::Pausa => {
+            pintar(&[PASTILLA, caja(35.0, 34.0, 11.0, 32.0), caja(54.0, 34.0, 11.0, 32.0)], color)?;
+        }
+    }
+    let puntos = imagen.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    });
+    Some(puntos.collect())
+}
+
 impl<'a> Lienzo<'a> {
     /// `ancho` y `alto` en puntos de pantalla de verdad.
     pub fn nuevo(ancho: u32, alto: u32, escala: f32, letras: &'a Letras) -> Option<Self> {
@@ -169,24 +209,6 @@ impl<'a> Lienzo<'a> {
             let trazo = Stroke { width: grueso, ..Stroke::default() };
             let escala = self.a_escala();
             self.imagen.stroke_path(&camino, &pintura(color), &trazo, escala, None);
-        }
-    }
-
-    /// Una forma de curvas, rellena o, con `grueso`, solo el trazo.
-    pub fn forma(&mut self, desde: (f32, f32), curvas: &[[f32; 6]], grueso: Option<f32>, color: u32) {
-        let mut p = PathBuilder::new();
-        p.move_to(desde.0, desde.1);
-        for [a, b, c, d, x, y] in curvas {
-            p.cubic_to(*a, *b, *c, *d, *x, *y);
-        }
-        let Some(camino) = p.finish() else { return };
-        let escala = self.a_escala();
-        match grueso {
-            None => self.imagen.fill_path(&camino, &pintura(color), FillRule::Winding, escala, None),
-            Some(width) => {
-                let trazo = Stroke { width, ..Stroke::default() };
-                self.imagen.stroke_path(&camino, &pintura(color), &trazo, escala, None);
-            }
         }
     }
 

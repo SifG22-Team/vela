@@ -13,6 +13,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, Rect, TrayIcon, TrayIconBui
 use vela::ajustes::{self, Guardado};
 use vela::arranque;
 use vela::motor::{Fin, Motor};
+use vela::nueva::{self, Lista};
 use vela::panel::{icono, Accion, Efecto, Fuera, Icono, Letras, Lienzo, Pagina, Panel, Zona};
 use vela::sistema::{self, Despertador};
 use vela::tiempo;
@@ -20,13 +21,18 @@ use vela::unica::{self, Turno};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseScrollDelta, StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Window, WindowId, WindowLevel};
 
 const MAC: bool = cfg!(target_os = "macos");
 /// Separación entre el panel y la barra de tareas o de menús.
 const AIRE: f64 = 10.0;
+/// Cada cuánto se buscan versiones nuevas; la primera vez, al poco de abrir.
+const ENTRE_BUSQUEDAS: Duration = Duration::from_secs(6 * 3600);
+const PRIMERA_BUSQUEDA: Duration = Duration::from_secs(if cfg!(debug_assertions) { 1 } else { 20 });
+/// Seguir como estaba al cambiar de versión: `--seguir=siempre` o los segundos desde 1970 del final.
+const SEGUIR: &str = "--seguir=";
 
 enum Aviso {
     Bandeja(TrayIconEvent),
@@ -34,6 +40,8 @@ enum Aviso {
     Atajo,
     /// Alguien ha abierto la app otra vez.
     Abrir,
+    /// Ha terminado de buscar versiones nuevas.
+    Buscado(Option<Lista>),
 }
 
 struct Ventana {
@@ -70,6 +78,12 @@ struct App {
     teclas: ModifiersState,
     abrir_al_empezar: bool,
     enchufado: bool,
+    avisos: EventLoopProxy<Aviso>,
+    nueva: Option<Lista>,
+    /// Cuándo toca buscar. `None` mientras se busca.
+    busqueda: Option<Instant>,
+    /// Al salir, volver a abrirse: ya hay otra versión en su sitio.
+    renacer: bool,
 }
 
 impl App {
@@ -103,13 +117,56 @@ impl App {
         if let Some(v) = &self.ventana {
             v.ventana.request_redraw();
         }
-        let ahora = sistema::ahora();
-        // Apagado, cerrado y sin programas que vigilar no hay nada que hacer: a dormir del todo.
-        bucle.set_control_flow(if self.motor.encendido() || vigila || self.ventana.is_some() {
-            ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(self.motor.espera(ahora)))
-        } else {
-            ControlFlow::Wait
+        self.buscar_nueva();
+        // Sola, únicamente cuando no se nota: apagada y con el panel cerrado.
+        if self.nueva.is_some() && !self.motor.encendido() && self.ventana.is_none() {
+            self.poner_nueva(bucle);
+        }
+
+        // Apagada, cerrada y sin programas que vigilar no hay nada que hacer: a dormir del todo.
+        let pronto = (self.motor.encendido() || vigila || self.ventana.is_some())
+            .then(|| Instant::now() + Duration::from_secs(self.motor.espera(sistema::ahora())));
+        let busqueda = self.busqueda.filter(|_| self.busca());
+        bucle.set_control_flow(match pronto.into_iter().chain(busqueda).min() {
+            Some(cuando) => ControlFlow::WaitUntil(cuando),
+            None => ControlFlow::Wait,
         });
+    }
+
+    fn busca(&self) -> bool {
+        self.panel.actualizar && self.panel.actualizable && self.nueva.is_none()
+    }
+
+    /// Si toca, busca en otro hilo: la app no se para mientras tanto.
+    fn buscar_nueva(&mut self) {
+        if !self.busca() || self.busqueda.is_none_or(|cuando| cuando > Instant::now()) {
+            return;
+        }
+        self.busqueda = None;
+        let avisos = self.avisos.clone();
+        std::thread::spawn(move || {
+            // Sin conexión no pasa nada: ya se buscará a la próxima.
+            let _ = avisos.send_event(Aviso::Buscado(nueva::buscar().ok().flatten()));
+        });
+    }
+
+    fn poner_nueva(&mut self, bucle: &ActiveEventLoop) {
+        let Some(lista) = self.nueva.take() else { return };
+        self.panel.nueva = None;
+        if nueva::poner(&lista).is_ok() {
+            self.renacer = true;
+            bucle.exit();
+        }
+    }
+
+    fn guardar(&self) {
+        let guardado = Guardado {
+            ajustes: self.motor.ajustes.clone(),
+            duracion: self.panel.duracion,
+            actualizar: self.panel.actualizar,
+        };
+        // Si no se puede escribir, esta vez funciona igual; solo no se recuerda.
+        let _ = ajustes::guardar(&guardado);
     }
 
     fn crear_bandeja(&mut self) -> Result<(), Box<dyn Error>> {
@@ -130,7 +187,7 @@ impl App {
 
     fn dibujo(&self, que: Icono) -> Result<Icon, tray_icon::BadIcon> {
         const LADO: u32 = 48;
-        Icon::from_rgba(icono(que, LADO, MAC, &self.letras), LADO, LADO)
+        Icon::from_rgba(icono(que, LADO, MAC), LADO, LADO)
     }
 
     fn poner_bandeja(&mut self) {
@@ -248,11 +305,18 @@ impl App {
     fn hacer(&mut self, bucle: &ActiveEventLoop, accion: &Accion) {
         let fuera = self.fuera();
         match self.panel.hacer(accion, &mut self.motor, &fuera) {
-            Some(Efecto::Guardar) => {
-                let guardado = Guardado { ajustes: self.motor.ajustes.clone(), duracion: self.panel.duracion };
-                // Si no se puede escribir, esta vez funciona igual; solo no se recuerda.
-                let _ = ajustes::guardar(&guardado);
+            Some(Efecto::Guardar) => self.guardar(),
+            Some(Efecto::Actualizarse) => {
+                self.guardar();
+                if self.busqueda.is_some() {
+                    self.busqueda = Some(Instant::now());
+                }
+                if !self.panel.actualizar {
+                    self.nueva = None;
+                    self.panel.nueva = None;
+                }
             }
+            Some(Efecto::PonerNueva) => self.poner_nueva(bucle),
             Some(Efecto::Arranque(si)) => {
                 let _ = arranque::poner(si);
                 // Se enseña lo que ha quedado de verdad.
@@ -476,6 +540,13 @@ impl ApplicationHandler<Aviso> for App {
             Aviso::Bandeja(_) => {}
             Aviso::Atajo => self.hacer(bucle, &Accion::Alternar),
             Aviso::Abrir => self.abrir(bucle, Pagina::Inicio, None),
+            Aviso::Buscado(lista) => {
+                self.busqueda = Some(Instant::now() + ENTRE_BUSQUEDAS);
+                // Mientras se descargaba, puede haber dicho que no quiere.
+                self.nueva = lista.filter(|_| self.panel.actualizar);
+                self.panel.nueva = self.nueva.as_ref().map(|l| l.version.clone());
+                self.poner_al_dia(bucle);
+            }
             Aviso::Menu(menu) => {
                 let Some(b) = &self.bandeja else { return };
                 if menu.id == *b.alternar.id() {
@@ -541,6 +612,12 @@ impl ApplicationHandler<Aviso> for App {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let argumentos: Vec<String> = std::env::args().skip(1).collect();
+    if argumentos.iter().any(|a| a == "--version") {
+        println!("{}", nueva::presentacion(nueva::VERSION));
+        return Ok(());
+    }
+
     #[allow(unused_mut)]
     let mut constructor = EventLoop::<Aviso>::with_user_event();
     // Vive en la barra de menús, sin icono en el Dock.
@@ -552,24 +629,40 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bucle = constructor.build()?;
     let avisos = bucle.create_proxy();
     let de_otra = avisos.clone();
-    let Turno::Primera(_turno) = unica::pedir_turno(move || drop(de_otra.send_event(Aviso::Abrir))) else {
+    let Turno::Primera(turno) = unica::pedir_turno(move || drop(de_otra.send_event(Aviso::Abrir))) else {
         return Ok(());
     };
     let de_bandeja = avisos.clone();
     TrayIconEvent::set_event_handler(Some(move |e| drop(de_bandeja.send_event(Aviso::Bandeja(e)))));
     let de_menu = avisos.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| drop(de_menu.send_event(Aviso::Menu(e))))));
-    let de_atajo = avisos;
+    let de_atajo = avisos.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state() == HotKeyState::Pressed {
             let _ = de_atajo.send_event(Aviso::Atajo);
         }
     }));
 
+    // Se apunta ahora: al cambiar de versión, el sistema puede dar el nombre de la vieja.
+    let programa = std::env::current_exe();
+    nueva::limpiar();
     let guardado = ajustes::leer();
+    let mut motor = Motor::nuevo(guardado.ajustes);
+    match argumentos.iter().find_map(|a| a.strip_prefix(SEGUIR)) {
+        Some("siempre") => motor.encender(Fin::SinLimite),
+        Some(fin) => {
+            if let Ok(fin) = fin.parse() {
+                motor.encender(Fin::Momento(fin));
+            }
+        }
+        None => {}
+    }
+    let mut panel = Panel::nuevo(guardado.duracion);
+    panel.actualizar = guardado.actualizar;
+    panel.actualizable = nueva::se_puede();
     let mut app = App {
-        motor: Motor::nuevo(guardado.ajustes),
-        panel: Panel::nuevo(guardado.duracion),
+        motor,
+        panel,
         despertador: Despertador::nuevo("Lo has pedido desde Vela").map_err(|e| e.to_string()),
         error: None,
         letras: Letras::cargar(),
@@ -579,8 +672,23 @@ fn main() -> Result<(), Box<dyn Error>> {
         cerrada: None,
         teclas: ModifiersState::empty(),
         enchufado: false,
-        abrir_al_empezar: !std::env::args().any(|a| a == arranque::OCULTA),
+        abrir_al_empezar: !argumentos.iter().any(|a| a == arranque::OCULTA),
+        avisos,
+        nueva: None,
+        busqueda: Some(Instant::now() + PRIMERA_BUSQUEDA),
+        renacer: false,
     };
     bucle.run_app(&mut app)?;
+
+    if app.renacer {
+        let seguir = app.motor.fin().map(|fin| match fin {
+            Fin::SinLimite => format!("{SEGUIR}siempre"),
+            Fin::Momento(fin) => format!("{SEGUIR}{fin}"),
+        });
+        // Primero se suelta todo, para que la nueva encuentre el sitio libre.
+        drop(app);
+        drop(turno);
+        std::process::Command::new(programa?).arg(arranque::OCULTA).args(seguir).spawn()?;
+    }
     Ok(())
 }

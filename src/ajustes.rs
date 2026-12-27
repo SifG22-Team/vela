@@ -9,11 +9,13 @@ pub struct Guardado {
     pub ajustes: Ajustes,
     /// El último tiempo elegido, en segundos. `None`: sin límite.
     pub duracion: Option<u64>,
+    /// Buscar versiones nuevas y ponerlas.
+    pub actualizar: bool,
 }
 
 impl Default for Guardado {
     fn default() -> Self {
-        Self { ajustes: Ajustes::default(), duracion: Some(2 * crate::tiempo::HORA) }
+        Self { ajustes: Ajustes::default(), duracion: Some(2 * crate::tiempo::HORA), actualizar: true }
     }
 }
 
@@ -47,13 +49,14 @@ pub fn guardar(guardado: &Guardado) -> io::Result<()> {
 
 fn a_texto(g: &Guardado) -> String {
     format!(
-        "modo = {}\nbateria = {}\nduracion = {}\nprogramas = {}\n",
+        "modo = {}\nbateria = {}\nduracion = {}\nactualizar = {}\nprogramas = {}\n",
         match g.ajustes.modo {
             Modo::Pantalla => "pantalla",
             Modo::Oled => "oled",
         },
         g.ajustes.bateria_minima.unwrap_or(0),
         g.duracion.unwrap_or(0),
+        if g.actualizar { "si" } else { "no" },
         g.ajustes.programas.join(", "),
     )
 }
@@ -77,6 +80,8 @@ fn de_texto(texto: &str) -> Guardado {
                     g.duracion = (duracion > 0).then_some(duracion);
                 }
             }
+            "actualizar" if valor == "si" => g.actualizar = true,
+            "actualizar" if valor == "no" => g.actualizar = false,
             "programas" => {
                 g.ajustes.programas =
                     valor.split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect();
@@ -96,11 +101,12 @@ mod pruebas {
         let g = Guardado {
             ajustes: Ajustes { modo: Modo::Oled, programas: vec!["zoom".into(), "obs64".into()], bateria_minima: None },
             duracion: None,
+            actualizar: false,
         };
         let otra = de_texto(&a_texto(&g));
         assert_eq!(a_texto(&otra), a_texto(&g));
         assert_eq!(otra.ajustes.programas, ["zoom", "obs64"]);
-        assert_eq!((otra.ajustes.bateria_minima, otra.duracion), (None, None));
+        assert_eq!((otra.ajustes.bateria_minima, otra.duracion, otra.actualizar), (None, None, false));
     }
 
     #[test]

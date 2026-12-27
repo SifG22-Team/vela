@@ -3,6 +3,7 @@
 pub mod ajustes;
 pub mod arranque;
 pub mod motor;
+pub mod nueva;
 pub mod panel;
 pub mod sistema;
 pub mod tiempo;

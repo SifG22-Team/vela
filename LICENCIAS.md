@@ -9,6 +9,7 @@ El código, el icono y las imágenes de Vela son de SifG22 y se pueden usar con 
 | [softbuffer](https://github.com/rust-windowing/softbuffer) (llevar el dibujo a la pantalla) | Los autores de softbuffer | MIT o Apache 2.0 |
 | [tiny-skia](https://github.com/linebender/tiny-skia) (las formas) | Yevhenii Reizner y otros | BSD de 3 cláusulas |
 | [ttf-parser](https://github.com/harfbuzz/ttf-parser) (leer la letra) | Yevhenii Reizner y otros | MIT o Apache 2.0 |
+| [sha2](https://github.com/RustCrypto/hashes) (comprobar las descargas) | RustCrypto | MIT o Apache 2.0 |
 | [tray-icon](https://github.com/tauri-apps/tray-icon) y [global-hotkey](https://github.com/tauri-apps/global-hotkey) (el icono y el atajo) | Tauri Programme | MIT o Apache 2.0 |
 | [ksni](https://github.com/iovxw/ksni) (el icono en Linux) | iovxw | Unlicense |
 | [zbus](https://github.com/z-galaxy/zbus) (hablar con el escritorio en Linux) | Zeeshan Ali Khan y otros | MIT |

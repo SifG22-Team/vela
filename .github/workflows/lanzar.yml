@@ -1,0 +1,99 @@
+# Prepara una versión: crea los programas y, si se ha subido una etiqueta «v…», los deja en un lanzamiento
+# EN BORRADOR. Publicarlo lo decide una persona; al hacerlo, las que ya hay instaladas se actualizan solas.
+name: Preparar lanzamiento
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lanzar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: '1.99.1'
+
+jobs:
+  crear:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: windows-x64, runner: windows-2025, ext: .exe }
+          - { nombre: windows-arm64, runner: windows-11-arm, ext: .exe }
+          - { nombre: macos, runner: macos-15 }
+          # El Linux más antiguo que hay aquí: lo que se compila en él vale para los más nuevos.
+          - { nombre: linux-x64, runner: ubuntu-22.04 }
+          - { nombre: linux-arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo test --locked
+      - run: mkdir listo
+
+      - name: Compilar
+        if: runner.os != 'macOS'
+        run: |
+          cargo build --release --locked
+          cp target/release/vela${{ matrix.ext }} listo/vela-${{ matrix.nombre }}${{ matrix.ext }}
+          cp target/release/vela-cli${{ matrix.ext }} listo/vela-cli-${{ matrix.nombre }}${{ matrix.ext }}
+      - name: Compilar para los dos tipos de Mac
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p target/release
+          for programa in vela vela-cli; do
+            lipo -create -output target/release/$programa target/{aarch64,x86_64}-apple-darwin/release/$programa
+          done
+          sh herramientas/empaquetar-mac.sh
+          ditto -ck --keepParent target/Vela.app listo/vela-macos.zip
+
+      # La que se va a publicar arranca y es la versión que toca.
+      - name: Comprobar la versión
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "$(target/release/vela${{ matrix.ext }} --version | tr -d '\r')" = "Vela $version"
+          case "$GITHUB_REF" in refs/tags/*) test "$GITHUB_REF_NAME" = "v$version" ;; esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vela-${{ matrix.nombre }}
+          path: listo/*
+          if-no-files-found: error
+
+  borrador:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: crear
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: listo
+          merge-multiple: true
+      - name: Crear el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Lo que leen las que ya están instaladas para saber si hay otra.
+          (cd listo; { echo "version = ${TAG#v}"; sha256sum * | sed 's/^\([0-9a-f]*\)  \(.*\)$/\2 = \1/'; } > version.txt)
+          cat listo/version.txt
+          awk -v v="## ${TAG#v}" '$0==v{si=1;next} /^## /{si=0} si' CAMBIOS.md > notas.md
+          test -s notas.md
+          gh release create "$TAG" --draft --verify-tag --title "Vela ${TAG#v}" --notes-file notas.md listo/*

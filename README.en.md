@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/vela.png" width="120" alt="Vela icon: a blue glass flame">
+<img src="docs/img/vela.png" width="120" alt="Vela icon: a blue switch, turned on">
 
 # Vela
 
@@ -14,7 +14,7 @@
 
 </div>
 
-A long download, a build, a presentation, some music. Click the flame next to the clock, choose how long, and the computer won't go to
+A long download, a build, a presentation, some music. Click the icon next to the clock, choose how long, and the computer won't go to
 sleep. When the time is up, everything goes back to normal.
 
 ## Two ways to stay awake
@@ -35,7 +35,8 @@ OLED mode lets the display rest while the computer keeps working, so the panel d
 - **A shortcut that works anywhere** to turn it on and off.
 - **In the terminal too**, with `vela-cli 2h`.
 - **Light.** A single file of just over 1 MB on Windows. With the panel closed it uses no CPU.
-- **Yours.** No account, no internet connection, no telemetry.
+- **Updates itself.** It downloads the new version, checks it, and switches over when you aren't using it. You can turn this off.
+- **Yours.** No account, no telemetry. The only thing it does online is check GitHub for a new version.
 
 <div align="center">
 <img src="docs/img/pantallas.png" width="820" alt="The three Vela screens: home, choosing a time, and settings">
@@ -43,13 +44,13 @@ OLED mode lets the display rest while the computer keeps working, so the panel d
 
 ## Use
 
-Click the flame to open the panel. Right-click for a short menu.
+Click the icon to open the panel. Right-click for a short menu.
 
-| The flame | Means |
+| The icon | Means |
 |---|---|
-| full | awake |
-| outline only | off: the computer will sleep when it normally would |
-| half full | paused because of the battery |
+| blue, to the right | awake |
+| outline only, to the left | off: the computer will sleep when it normally would |
+| two bars | paused because of the battery |
 
 | | Windows and Linux | Mac |
 |---|---|---|

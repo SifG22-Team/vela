@@ -28,6 +28,9 @@ fn main() {
     guardar("apagado", &panel, &motor, &fuera);
     panel.hacer(&Accion::Durar(7200), &mut motor, &fuera);
     guardar("encendido", &panel, &motor, &fuera);
+    panel.nueva = Some("0.2.0".into());
+    guardar("nueva", &panel, &motor, &fuera);
+    panel.nueva = None;
     fuera.energia.enchufado = false;
     guardar("aviso", &panel, &motor, &fuera);
     fuera.energia.bateria = Some(18);
@@ -50,7 +53,7 @@ fn main() {
     for (i, que) in [Icono::Apagado, Icono::Encendido, Icono::Pausa].into_iter().enumerate() {
         for lado_barra in 0..2 {
             for (lado, y) in [(48u32, 16), (24, 84)] {
-                let puntos = icono(que, lado, false, &letras);
+                let puntos = icono(que, lado, false);
                 let imagen = tiny_skia::Pixmap::from_vec(
                     puntos
                         .chunks(4)
