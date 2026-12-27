@@ -1,0 +1,96 @@
+# Pasa las pruebas en los tres sistemas y abre la app de verdad en macOS y Linux. No publica nada.
+name: Pruebas
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md', 'docs/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: '1.99.1'
+
+jobs:
+  pruebas:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: windows-x64, runner: windows-2025 }
+          - { nombre: windows-arm64, runner: windows-11-arm }
+          - { nombre: macos-arm64, runner: macos-15 }
+          - { nombre: linux-x64, runner: ubuntu-24.04 }
+          - { nombre: linux-arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: target/release/vela-cli estado
+
+      - name: Pedir y soltar en macOS
+        if: runner.os == 'macOS'
+        run: |
+          vela() { pmset -g assertions | grep -i vela || true; }
+          target/release/vela-cli 6s & sleep 2
+          vela | tee /dev/stderr | grep -q PreventUserIdleDisplaySleep; wait
+          target/release/vela-cli --oled 6s & sleep 2
+          vela | tee /dev/stderr | grep -q PreventUserIdleSystemSleep; wait
+          test -z "$(vela)"
+      - name: Abrir la app en macOS
+        if: runner.os == 'macOS'
+        run: |
+          sh herramientas/empaquetar-mac.sh
+          target/Vela.app/Contents/MacOS/vela & app=$!
+          sleep 5; kill -0 $app
+          screencapture -x pantalla.png
+          # La segunda avisa a la primera y se va.
+          target/Vela.app/Contents/MacOS/vela
+          kill -0 $app; kill $app
+
+      - name: Pedir y soltar en Linux
+        if: runner.os == 'Linux'
+        run: |
+          vela() { systemd-inhibit --list --no-pager | grep -i vela || true; }
+          sudo target/release/vela-cli 6s & sleep 2
+          vela | tee /dev/stderr | grep -q 'sleep:idle\|idle:sleep'; wait
+          sudo target/release/vela-cli --oled 6s & sleep 2
+          vela | tee /dev/stderr | grep -q sleep; wait
+          test -z "$(vela)"
+      - name: Abrir la app en Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick dbus-x11 libxkbcommon-x11-0
+          cat > abrir.sh <<'FIN'
+          set -e
+          target/release/vela & app=$!
+          sleep 4; kill -0 $app
+          import -window root pantalla.png
+          target/release/vela
+          kill -0 $app; kill $app
+          FIN
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash abrir.sh
+          sh herramientas/instalar-linux.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os != 'Windows'
+        with:
+          name: pantalla-${{ matrix.nombre }}
+          path: pantalla.png
+          if-no-files-found: warn
